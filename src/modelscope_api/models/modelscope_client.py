@@ -3,7 +3,7 @@
 """
 
 import json
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, AsyncContextManager, Dict, List, Optional, Union
 
 from fake_useragent import UserAgent
 import httpx
@@ -18,6 +18,7 @@ from ..config import (
     MODELSCOPE_OPENAPI_BASE_URL,
     MODELSCOPE_OPENAPI_VERSION,
 )
+from ..data_models.user import UserInfo
 from ..exceptions import ParseException, ModelScopeException
 from ..utils.typing import JsonObject
 from .collection import CollectionClient
@@ -201,6 +202,24 @@ class ModelScopeClient:
         return response
 
 
+    def stream(self, **kwargs) -> AsyncContextManager[httpx.Response]:
+        """
+        用该客户端发送流式请求。
+
+        用法与 `httpx.AsyncClient.stream` 完全一致，区别在于发送前会通过
+        `self._get_kwargs` 合并本客户端初始化时的 `self._kwargs`（以及 API Token）。
+
+        用法：
+            async with client.stream(method="GET", url=url) as response:
+                async for chunk in response.aiter_bytes():
+                    ...
+
+        注意：该方法不是协程，直接返回异步上下文管理器，使用时无需 `await`。
+        """
+        kwargs = self._get_kwargs(kwargs)
+        return self._http_client.stream(**kwargs)
+
+
     async def request_data(
         self,
         *,
@@ -285,3 +304,34 @@ class ModelScopeClient:
         """
         kwargs["url"] = str(self.get_openapi_url(subpath))
         return await self.request_data(data_field=data_field, **kwargs)
+
+
+    # ==== 登录 ====
+
+    async def login(self, **kwargs) -> UserInfo:
+        """
+        登录。
+
+        Returns:
+            UserInfo: 有以下字段：
+            - username
+            - email
+
+        Side Effect:
+            本 `ModelScopeClient` 对象之后在调用 以 `modelscope.cn` 为域名的 URL 时，
+            会附带 Cookie::m_session_id，有效期为 30 天。
+            即，本实例将处于30天的登录态。
+
+        Raises:
+            ModelScopeException: 如果本实例没有合法的 `api_key`。
+        """
+        kwargs["method"] = "POST"
+        kwargs["subpath"] = "login"
+        kwargs.setdefault("json", {}).update({
+            "AccessToken": self.api_key
+        })
+        data = await self.request_api_data(**kwargs)
+        return UserInfo(
+            username=data.get("Username", ""),
+            email=data.get("Email")
+        )

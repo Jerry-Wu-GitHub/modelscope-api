@@ -38,6 +38,7 @@ class Studio(SubClient):
         assert STUDIO_ID_PATTERN.fullmatch(self.id), f"Invalid studio ID: {self.id}"
         super().__init__(
             super_client=studio_client,
+            api_prefix=self.id,
             openapi_prefix=self.id
         )
 
@@ -209,6 +210,20 @@ class Studio(SubClient):
         删除当前创空间。
         """
         await self.super_client.delete_studio(self.id)
+
+
+    async def start_expired(self, **kwargs) -> None:
+        """
+        快速启动处于休眠状态的创空间。
+
+        Raises:
+            ModelScopeException: 如果：
+            - 尝试启动非公开创空间，但是本 `ModelScopeClient` 未处于登录态。
+            - 本创空间不处于休眠状态。
+        """
+        kwargs["method"] = "PUT"
+        kwargs["subpath"] = "start_expired"
+        await self.request_api_data(**kwargs)
 
 
     # ==== 访问创空间 API ====

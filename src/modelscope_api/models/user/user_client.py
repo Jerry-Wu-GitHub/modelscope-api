@@ -38,7 +38,7 @@ class UserClient(SubClient):
         获取当前已认证用户的个人信息。
 
         Raises:
-            ModelScopeException: 如果未登录。
+            ModelScopeException: 如果没有提供合法的 api_key。
         """
         kwargs["method"] = "GET"
         kwargs["subpath"] = "me"
